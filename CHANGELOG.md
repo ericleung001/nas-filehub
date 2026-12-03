@@ -8,6 +8,16 @@ where version tags are used.
 
 ## [Unreleased]
 
+## [0.4.32] - 2026-12-03
+
+### Changed
+- **Default file view** — opening Filehub on a phone or a computer shows List view for files. If you have already chosen Icons, that choice is still remembered in the browser and kept.
+
+### Fixed
+- **List/Icons kept when reopening an album** — choosing List (or Icons) is no longer overwritten by the album grid when you reopen Filehub in an album folder, including if My Files itself is an album. The previous session only remembered “leave album view” in that tab, so the next load treated the folder as a new album visit and forced the grid. The saved List or Icons preference is now applied on first load as well. You can still open the album grid with the Album button, by choosing an album in the sidebar, or when you set a folder as an album.
+- **Mobile ⋯ overflow menu** — on a phone-width screen, opening a file or folder’s ⋯ menu no longer shifts the list. The menu is positioned with `position: fixed` against the ⋯ button (and flips up if it would go off-screen) instead of sitting inside the row, so a narrow actions column or `overflow-x: hidden` on the file list cannot clip it or reflow the table. Menu items show their English labels (Share, Rename, Delete, Set as album, Set as cover, and the rest) instead of icon-only empty pills.
+- **Album ⋯ menu** — in album view, the same overflow menu was clipped by `overflow: hidden` on each tile or photo card and appeared not to open. The menu is now portaled to `document.body`, so Share / Rename / Delete / Set as cover stay visible and tappable on a phone.
+
 ## [0.4.31] - 2026-11-27
 
 This release adds five follow-ups to albums and the photo editor. Those features first shipped in v0.4.30 and are recapped below.
@@ -445,7 +455,8 @@ This release adds an optional ONLYOFFICE Docs editor and Read only / Read/Write 
 - Security defaults: bcrypt, HttpOnly sessions, login rate limit, path traversal guards, non-root container
 - Env-based config (`LISTEN_ADDR`, `DATA_ROOT`, `DB_PATH`, admin seed, thumbs, upload limits)
 
-[Unreleased]: https://github.com/ericleung001/nas-filehub/compare/v0.4.31...HEAD
+[Unreleased]: https://github.com/ericleung001/nas-filehub/compare/v0.4.32...HEAD
+[0.4.32]: https://github.com/ericleung001/nas-filehub/compare/v0.4.31...v0.4.32
 [0.4.31]: https://github.com/ericleung001/nas-filehub/compare/v0.4.30...v0.4.31
 [0.4.30]: https://github.com/ericleung001/nas-filehub/compare/v0.4.26...v0.4.30
 [0.4.26]: https://github.com/ericleung001/nas-filehub/compare/v0.4.25...v0.4.26

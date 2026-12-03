@@ -9,6 +9,15 @@ function loadSortDir() {
   return localStorage.getItem('filehub-sort-dir') === 'desc' ? 'desc' : 'asc';
 }
 
+/** List is the default on mobile and desktop. Icons is used only when the user last chose it. */
+function loadViewMode() {
+  try {
+    return localStorage.getItem('filehub-view') === 'icons' ? 'icons' : 'list';
+  } catch {
+    return 'list';
+  }
+}
+
 const state = {
   user: null,
   pendingToken: null,
@@ -20,7 +29,7 @@ const state = {
   roots: [],
   trashCount: 0,
   /** @type {'list'|'icons'} */
-  viewMode: (localStorage.getItem('filehub-view') === 'icons' ? 'icons' : 'list'),
+  viewMode: loadViewMode(),
   /** @type {'name'|'modified'|'type'|'size'} */
   sortBy: loadSortBy(),
   /** @type {'asc'|'desc'} */
@@ -1157,14 +1166,14 @@ async function loadList() {
   state.albumPath = data.albumPath || (data.album ? (data.path || state.path || '') : '');
   state.coverPath = data.coverPath || '';
   state.manualCover = !!data.manualCover;
-  const folderKey = treeKey(state.root, state.path);
-  if (state.isAlbum && state.albumOffKey !== folderKey) {
-    state.albumNav = true;
-  }
+  // Do not auto-enter album grid just because this folder is an album.
+  // albumNav is set only by an explicit Album action (toolbar, sidebar, or
+  // Set as album). Otherwise the saved List/Icons preference is kept, including
+  // on first load / reopen when My Files itself is an album.
   if ((state.isAlbum || state.inAlbum) && state.albumNav && !state.searchQuery) {
     state.viewMode = 'album';
   } else if (state.viewMode === 'album') {
-    state.viewMode = (localStorage.getItem('filehub-view') === 'icons' ? 'icons' : 'list');
+    state.viewMode = loadViewMode();
   }
   if (state.root === 'incoming' && !(state.path || '')) {
     state.incomingNames = {};
@@ -1200,7 +1209,7 @@ async function runFileSearch(q, updateInput) {
   state.isAlbum = false;
   state.inAlbum = false;
   if (state.viewMode === 'album') {
-    state.viewMode = (localStorage.getItem('filehub-view') === 'icons' ? 'icons' : 'list');
+    state.viewMode = loadViewMode();
   }
   setCreateActionsVisible(false);
   updateFolderAlbumButton();
@@ -1430,13 +1439,24 @@ document.addEventListener('click', (e) => {
   setOfficeNewMenuOpen(false);
 });
 document.addEventListener('click', (e) => {
-  document.querySelectorAll('.row-overflow-menu').forEach((m) => {
-    if (!m.hidden && !(m.parentElement && m.parentElement.contains(e.target))) m.hidden = true;
-  });
+  const menu = document.getElementById('row-overflow-menu');
+  if (!menu || menu.hidden) return;
+  if (menu.contains(e.target)) return;
+  if (e.target.closest && e.target.closest('.row-overflow')) return;
+  closeRowOverflowMenu();
 });
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') setOfficeNewMenuOpen(false);
+  if (e.key === 'Escape') {
+    closeRowOverflowMenu();
+    setOfficeNewMenuOpen(false);
+  }
 });
+document.addEventListener('scroll', () => closeRowOverflowMenu(), true);
+window.addEventListener('resize', () => closeRowOverflowMenu());
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', () => closeRowOverflowMenu());
+  window.visualViewport.addEventListener('scroll', () => closeRowOverflowMenu());
+}
 
 function revokePdfObjectUrls(root) {
   if (!root) return;
@@ -1506,10 +1526,6 @@ async function openEntry(e) {
     return;
   }
   if (e.isDir) {
-    if (e.album) {
-      state.albumNav = true;
-      state.albumOffKey = null;
-    }
     state.path = e.path;
     const parts = e.path.split('/');
     let acc = '';
@@ -1533,6 +1549,91 @@ async function openEntry(e) {
   } else {
     window.open(`/api/download?root=${encodeURIComponent(state.root)}&path=${encodeURIComponent(e.path)}`, '_blank');
   }
+}
+
+
+function actionButtonLabel(btn) {
+  return (btn && (btn.dataset.actionLabel || btn.getAttribute('aria-label') || btn.title || (btn.textContent || '').trim())) || '';
+}
+
+function closeRowOverflowMenu() {
+  const menu = document.getElementById('row-overflow-menu');
+  if (menu) {
+    menu.hidden = true;
+    menu.replaceChildren();
+    menu.style.visibility = '';
+    delete menu.dataset.anchorUid;
+  }
+  document.querySelectorAll('.row-overflow [aria-expanded="true"]').forEach((b) => {
+    b.setAttribute('aria-expanded', 'false');
+  });
+}
+
+function getRowOverflowMenu() {
+  let menu = document.getElementById('row-overflow-menu');
+  if (!menu) {
+    menu = document.createElement('div');
+    menu.id = 'row-overflow-menu';
+    menu.className = 'row-overflow-menu';
+    menu.hidden = true;
+    menu.setAttribute('role', 'menu');
+    document.body.appendChild(menu);
+  }
+  return menu;
+}
+
+function positionRowOverflowMenu(menu, anchor) {
+  const margin = 8;
+  const gap = 4;
+  const rect = anchor.getBoundingClientRect();
+  menu.style.position = 'fixed';
+  menu.style.right = 'auto';
+  menu.style.bottom = 'auto';
+  menu.style.left = '0px';
+  menu.style.top = '0px';
+  menu.style.visibility = 'hidden';
+  menu.hidden = false;
+  const mw = menu.offsetWidth;
+  const mh = menu.offsetHeight;
+  let left = rect.right - mw;
+  if (left < margin) left = margin;
+  if (left + mw > window.innerWidth - margin) {
+    left = Math.max(margin, window.innerWidth - mw - margin);
+  }
+  let top = rect.bottom + gap;
+  if (top + mh > window.innerHeight - margin && rect.top - gap - mh >= margin) {
+    top = rect.top - gap - mh;
+  } else if (top + mh > window.innerHeight - margin) {
+    top = Math.max(margin, window.innerHeight - mh - margin);
+  }
+  menu.style.left = left + 'px';
+  menu.style.top = top + 'px';
+  menu.style.visibility = '';
+}
+
+let rowOverflowAnchorUid = 0;
+
+function openRowOverflowMenu(anchor, items) {
+  const menu = getRowOverflowMenu();
+  const uid = String(anchor.dataset.overflowUid || '');
+  const already = !menu.hidden && menu.dataset.anchorUid === uid;
+  closeRowOverflowMenu();
+  if (already || !items || !items.length) return;
+  items.forEach((btn) => {
+    const item = btn.cloneNode(true);
+    item.textContent = actionButtonLabel(btn);
+    item.setAttribute('role', 'menuitem');
+    item.classList.add('row-overflow-item');
+    item.onclick = (ev) => {
+      ev.stopPropagation();
+      closeRowOverflowMenu();
+      if (typeof btn.onclick === 'function') btn.onclick(ev);
+    };
+    menu.appendChild(item);
+  });
+  menu.dataset.anchorUid = uid;
+  anchor.setAttribute('aria-expanded', 'true');
+  positionRowOverflowMenu(menu, anchor);
 }
 
 function appendEntryActions(container, e, canWrite, compact) {
@@ -1585,6 +1686,7 @@ function appendEntryActions(container, e, canWrite, compact) {
     share.type = 'button';
     share.textContent = '🔗';
     share.className = 'ghost';
+    share.dataset.actionLabel = 'Share';
     share.title = 'Share';
     share.setAttribute('aria-label', 'Share');
     share.onclick = (ev) => {
@@ -1645,6 +1747,7 @@ function appendEntryActions(container, e, canWrite, compact) {
     ren.type = 'button';
     ren.textContent = '✎';
     ren.className = 'ghost';
+    ren.dataset.actionLabel = 'Rename';
     ren.title = 'Rename';
     ren.setAttribute('aria-label', 'Rename');
     ren.onclick = async (ev) => {
@@ -1663,6 +1766,7 @@ function appendEntryActions(container, e, canWrite, compact) {
     del.type = 'button';
     del.textContent = '🗑';
     del.className = 'ghost danger';
+    del.dataset.actionLabel = 'Delete';
     del.title = 'Delete';
     del.setAttribute('aria-label', 'Delete');
     del.onclick = async (ev) => {
@@ -1687,19 +1791,14 @@ function appendEntryActions(container, e, canWrite, compact) {
     more.title = 'More actions';
     more.setAttribute('aria-label', 'More actions');
     more.setAttribute('aria-haspopup', 'menu');
-    const menu = document.createElement('div');
-    menu.className = 'row-overflow-menu';
-    menu.hidden = true;
-    menu.setAttribute('role', 'menu');
-    extras.forEach((btn) => menu.appendChild(btn));
+    more.setAttribute('aria-expanded', 'false');
+    more.dataset.overflowUid = String(++rowOverflowAnchorUid);
     more.onclick = (ev) => {
+      ev.preventDefault();
       ev.stopPropagation();
-      const open = menu.hidden;
-      document.querySelectorAll('.row-overflow-menu').forEach((m) => { m.hidden = true; });
-      menu.hidden = !open;
+      openRowOverflowMenu(more, extras);
     };
     wrap.appendChild(more);
-    wrap.appendChild(menu);
     container.appendChild(wrap);
   } else {
     extras.forEach((btn) => container.appendChild(btn));
@@ -1892,6 +1991,7 @@ async function toggleCurrentFolderAlbum() {
 $('#btn-folder-album')?.addEventListener('click', () => { toggleCurrentFolderAlbum(); });
 
 function renderAlbumView(entries, canWrite) {
+  closeRowOverflowMenu();
   const box = $('#album-view');
   if (!box) return;
   box.innerHTML = '';
@@ -2023,6 +2123,7 @@ function renderAlbumView(entries, canWrite) {
 }
 
 function renderEntries(entries, canWrite) {
+  closeRowOverflowMenu();
   const body = $('#file-body');
   const grid = $('#files-grid');
   const albumView = $('#album-view');
